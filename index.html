@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>CashFlow</title><meta name="description" content="CashFlow unifies work shifts, earnings, budgets, expenses, client payments, and financial insights in one workspace.">
+<title>CashFlow</title>
+<meta name="application-name" content="CashFlow">
+<meta name="theme-color" content="#141929"><meta name="description" content="CashFlow unifies work shifts, earnings, budgets, expenses, client payments, and financial insights in one workspace.">
 <style>
 @font-face { font-family: "SF"; src: local("Inter"), local("-apple-system"), local("BlinkMacSystemFont"); }
 :root {
@@ -539,6 +541,7 @@ button:disabled{cursor:not-allowed;opacity:.57}
 </style>
 </head>
 <body>
+<noscript><div style="padding:2rem;max-width:40rem;margin:auto;font-family:system-ui">CashFlow requires JavaScript to sign in, view records and manage work hours. Please enable JavaScript and reload.</div></noscript>
 
 <div class="auth-screen" id="auth-screen" style="display:none">
   <div class="auth-card glass-strong" id="auth-card"></div>
@@ -677,7 +680,7 @@ button:disabled{cursor:not-allowed;opacity:.57}
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.min.js" integrity="sha384-Sm2s7OXxsAMTyJ4iIyRBgVpeGUvMPk2lRQnnZhE78Wej7oggIoolKt+SCt0XJbUB" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
 
 <script>
 /* ══════════════════════════════════════════════
@@ -927,8 +930,8 @@ async function cf2UpdateTransaction(id, values) {
 async function deleteTransaction(id) {
   const { error } = await sb.from("transactions").delete().eq("id", id);
   if(error)throw new Error("Couldn't delete: "+error.message);
-  TXS = TXS.filter(t => t.id !== id);
-  const split = SPLITS.find(s => s.transactionId === id);
+  TXS = TXS.filter(t => String(t.id) !== String(id));
+  const split = SPLITS.find(s => String(s.transactionId) === String(id));
   if (split) { PARTICIPANTS = PARTICIPANTS.filter(p => p.splitId !== split.id); SPLITS = SPLITS.filter(s => s.id !== split.id); }
 }
 
@@ -1912,7 +1915,57 @@ async function cf2SaveEdit(e){
   catch(err){const el=document.getElementById("cf2-edit-error");el.style.display="block";el.textContent="Could not save: "+(err.message||String(err));button.disabled=false;button.textContent="Save changes";}
 }
 
-async function onDeleteTx(id) { if(!confirm("Delete this transaction?"))return;try{await deleteTransaction(id);renderMain();if(typeof cfNotify==='function')cfNotify('Transaction deleted.');}catch(err){alert(err?.message||String(err));} }
+// A short undo window delays the database delete. Undo never needs to reinsert a row
+// (and therefore preserves its original ID, splits, and connected records).
+const cfPendingTxDeletes = new Map();
+function cfRemoveUndoToast(key){
+ const toast=document.getElementById('cf-undo-delete-toast');
+ if(toast && toast.dataset.key===key) toast.remove();
+}
+function cfShowUndoToast(key){
+ document.getElementById('cf-undo-delete-toast')?.remove();
+ const toast=document.createElement('div');
+ toast.id='cf-undo-delete-toast';toast.dataset.key=key;
+ toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
+ toast.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:3000;background:var(--surface-3);color:var(--text-1);border:1px solid var(--border);box-shadow:var(--shadow-lg);padding:12px 15px;border-radius:14px;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 30px)';
+ const message=document.createElement('span');message.textContent='Transaction removed · 8 seconds to undo';
+ const btn=document.createElement('button');btn.type='button';btn.textContent='Undo';btn.style.cssText='color:var(--blue);background:transparent;border:0;font-weight:700;cursor:pointer';
+ btn.addEventListener('click',()=>cfUndoDeleteTransaction(key));
+ toast.append(message,btn);document.body.appendChild(toast);
+}
+function cfUndoDeleteTransaction(key){
+ const pending=cfPendingTxDeletes.get(key);if(!pending)return;
+ clearTimeout(pending.timer);cfPendingTxDeletes.delete(key);
+ if(!TXS.some(t=>String(t.id)===key)) TXS.splice(Math.min(pending.index,TXS.length),0,pending.row);
+ cfRemoveUndoToast(key);renderMain();
+}
+async function cfFinalizeDeleteTransaction(key){
+ const pending=cfPendingTxDeletes.get(key);if(!pending)return;
+ cfPendingTxDeletes.delete(key);cfRemoveUndoToast(key);
+ try{
+  // Avoid deleting a different user's record if auth changed during the undo window.
+  const uid=await getUserId();
+  if(!uid||String(uid)!==String(pending.userId))throw new Error('Session changed; transaction was not deleted.');
+  const {error}=await sb.from('transactions').delete().eq('id',pending.row.id).eq('user_id',uid);
+  if(error)throw error;
+  const split=SPLITS.find(x=>String(x.transactionId)===key);
+  if(split){PARTICIPANTS=PARTICIPANTS.filter(x=>String(x.splitId)!==String(split.id));SPLITS=SPLITS.filter(x=>String(x.id)!==String(split.id));}
+ }catch(err){
+  if(!TXS.some(t=>String(t.id)===key))TXS.splice(Math.min(pending.index,TXS.length),0,pending.row);
+  renderMain();alert('Transaction could not be deleted: '+(err?.message||String(err)));
+ }
+}
+async function onDeleteTx(id){
+ const key=String(id);if(cfPendingTxDeletes.has(key))return;
+ const index=TXS.findIndex(t=>String(t.id)===key);
+ if(index<0)return alert('Transaction was not found. Refresh your records.');
+ if(!confirm('Delete this transaction? You can undo for 8 seconds.'))return;
+ const uid=await getUserId();if(!uid)return alert('Sign in again before deleting.');
+ const row=TXS[index];TXS.splice(index,1);
+ const timer=setTimeout(()=>{void cfFinalizeDeleteTransaction(key)},8000);
+ cfPendingTxDeletes.set(key,{row,index,userId:uid,timer});
+ renderMain();cfShowUndoToast(key);
+}
 
 function openSplitDetail(txId) {
   const split = SPLITS.find(s => s.transactionId === txId);
@@ -4465,7 +4518,7 @@ window.d35EditShift=function(id){
  const hint=document.getElementById('dhoot-edit-overnight');
  if(hint)hint.textContent=field('end').value<field('start').value?'Overnight shift: end time is on the next day.':'';
  overlay.style.display='flex';
- field('hours').focus();
+ field('start').focus();
 };
 window.dhootCloseEdit=function(){const el=document.getElementById('dhoot-edit-overlay');if(el)el.style.display='none';};
 window.dhootEditTimeChanged=function(){
@@ -4550,7 +4603,7 @@ window.d35ExportPeriodCSV=function(){const month=document.getElementById('d35-to
 })();
 </script>
 
-<!-- Editable shift record: paid hours can be corrected independently from clock times. -->
+<!-- Editable shift record: paid hours recalculate from times and break. -->
 <div id="dhoot-edit-overlay" role="presentation" style="display:none;position:fixed;inset:0;z-index:110;background:rgba(0,0,0,.70);align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)dhootCloseEdit()">
  <section class="glass-strong" role="dialog" aria-modal="true" aria-labelledby="dhoot-edit-title" style="width:100%;max-width:470px;border-radius:22px;padding:22px;max-height:90vh;overflow:auto">
   <div class="dhoot-top"><h2 id="dhoot-edit-title" class="heading-md">Edit work hours</h2><button class="icon-btn" type="button" aria-label="Close edit" onclick="dhootCloseEdit()">✕</button></div>
@@ -4561,7 +4614,7 @@ window.d35ExportPeriodCSV=function(){const month=document.getElementById('d35-to
    <div class="grid-2"><div class="dhoot-field"><label for="dhoot-edit-start">Start time</label><input class="input" id="dhoot-edit-start" name="start" type="time" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div><div class="dhoot-field"><label for="dhoot-edit-end">End time</label><input class="input" id="dhoot-edit-end" name="end" type="time" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div></div>
    <div class="dhoot-field"><label for="dhoot-edit-breaks">Unpaid break (minutes)</label><input class="input" id="dhoot-edit-breaks" name="breaks" type="number" min="0" max="1439" step="1" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div>
    <div class="dhoot-field"><label for="dhoot-edit-hours">Paid hours (automatically calculated)</label><input class="input" id="dhoot-edit-hours" name="hours" type="number" min="0.01" max="24" step="0.01" inputmode="decimal" readonly required></div>
-   <p id="dhoot-edit-overnight" class="dhoot-help" aria-live="polite"></p><p class="dhoot-help">Paid hours update automatically when you change start time, end time or unpaid break. Overnight shifts are supported. No overtime premium.</p>
+   <p id="dhoot-edit-overnight" class="dhoot-help" aria-live="polite"></p><p class="dhoot-help">Paid hours update automatically when you change start time, end time or unpaid break. Overnight shifts count toward the pay period of the start date. Clock-based calculations may differ during daylight-saving changes; verify these shifts against your timesheet. No overtime premium.</p>
    <p id="dhoot-edit-error" role="alert" style="color:var(--red);font-size:12px;line-height:1.5;margin:9px 0"></p>
    <div class="grid-2"><button class="dhoot-btn" type="button" onclick="dhootCloseEdit()">Cancel</button><button class="dhoot-btn primary" id="dhoot-edit-save" type="submit">Save changes</button></div>
   </form>
