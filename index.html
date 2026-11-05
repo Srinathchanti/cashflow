@@ -4460,6 +4460,8 @@ window.d35EditShift=function(id){
  field('breaks').value=Number(shift.break_minutes)||0;
  field('hours').value=Number(shift.paid_hours).toFixed(2);
  document.getElementById('dhoot-edit-error').textContent='';
+ // Display the value computed from the shift times, not a stale manual override.
+ dhootEditTimeChanged();
  const hint=document.getElementById('dhoot-edit-overnight');
  if(hint)hint.textContent=field('end').value<field('start').value?'Overnight shift: end time is on the next day.':'';
  overlay.style.display='flex';
@@ -4468,26 +4470,36 @@ window.d35EditShift=function(id){
 window.dhootCloseEdit=function(){const el=document.getElementById('dhoot-edit-overlay');if(el)el.style.display='none';};
 window.dhootEditTimeChanged=function(){
  const form=document.getElementById('dhoot-edit-form');if(!form)return;
- const get=n=>form.elements.namedItem(n).value;
+ const get=n=>String(form.elements.namedItem(n)?.value??'');
+ const hoursField=form.elements.namedItem('hours');
  const hint=document.getElementById('dhoot-edit-overnight');
- if(hint)hint.textContent=get('start')&&get('end')&&get('end')<get('start')?'Overnight shift: end time is on the next day.':'';
+ const error=document.getElementById('dhoot-edit-error');
+ const start=get('start'),end=get('end'),rawBreaks=get('breaks');
+ if(hint)hint.textContent=start&&end&&end<start?'Overnight shift: end time is on the next day.':'';
+ // Never leave an old number visible when a new time or break is incomplete.
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start===end||rawBreaks.trim()===''){
+   hoursField.value='';if(error)error.textContent='Enter different start/end times and a break duration.';return;
+ }
+ const breaks=Number(rawBreaks),duration=dhootHours(start,end,0)*60;
+ if(!Number.isInteger(breaks)||breaks<0||breaks>1439||!Number.isFinite(duration)||breaks>=duration){
+   hoursField.value='';if(error)error.textContent='Unpaid break must be a whole number of minutes shorter than the shift.';return;
+ }
+ const hours=(duration-breaks)/60;
+ if(!Number.isFinite(hours)||hours<=0||hours>24){
+   hoursField.value='';if(error)error.textContent='Check the shift times and break duration.';return;
+ }
+ hoursField.value=hours.toFixed(2);
+ if(error)error.textContent='';
 };
-window.dhootRecalculateEditHours=function(){
- const form=document.getElementById('dhoot-edit-form');
- const get=n=>form.elements.namedItem(n).value;
- const el=document.getElementById('dhoot-edit-error');
- if(get('start')===get('end')){el.textContent='Start and end cannot be the same time.';return;}
- const breaks=Number(get('breaks'));
- const h=dhootHours(get('start'),get('end'),breaks);
- if(!Number.isInteger(breaks)||breaks<0||breaks>1439||!Number.isFinite(h)||h<=0||h>24){el.textContent='Check start, end and unpaid break before recalculating.';return;}
- form.elements.namedItem('hours').value=h.toFixed(2);
- el.textContent='';dhootEditTimeChanged();
-};
+// Retain this alias for compatibility with any existing actions.
+window.dhootRecalculateEditHours=window.dhootEditTimeChanged;
 window.dhootSubmitEdit=async function(event){
  event.preventDefault();if(dhootWorkBusy)return;
  const form=event.currentTarget;
  const get=n=>String(form.elements.namedItem(n)?.value??'');
  const id=get('shiftId'),date=get('date'),start=get('start'),end=get('end');
+ // Always recalculate immediately before saving, including overnight shifts.
+ dhootEditTimeChanged();
  const rawBreaks=get('breaks'),rawHours=get('hours');
  const breaks=Number(rawBreaks),hours=Number(rawHours);
  const err=document.getElementById('dhoot-edit-error');
@@ -4542,15 +4554,14 @@ window.d35ExportPeriodCSV=function(){const month=document.getElementById('d35-to
 <div id="dhoot-edit-overlay" role="presentation" style="display:none;position:fixed;inset:0;z-index:110;background:rgba(0,0,0,.70);align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)dhootCloseEdit()">
  <section class="glass-strong" role="dialog" aria-modal="true" aria-labelledby="dhoot-edit-title" style="width:100%;max-width:470px;border-radius:22px;padding:22px;max-height:90vh;overflow:auto">
   <div class="dhoot-top"><h2 id="dhoot-edit-title" class="heading-md">Edit work hours</h2><button class="icon-btn" type="button" aria-label="Close edit" onclick="dhootCloseEdit()">✕</button></div>
-  <p class="body-sm" style="margin:10px 0 16px">Update a saved shift, or directly correct paid hours. Your earnings and pay-period totals will refresh after saving.</p>
+  <p class="body-sm" style="margin:10px 0 16px">Change start time, end time or unpaid break. Paid hours calculate automatically, and earnings refresh after saving.</p>
   <form id="dhoot-edit-form" onsubmit="dhootSubmitEdit(event)">
    <input type="hidden" name="shiftId">
    <div class="dhoot-field"><label for="dhoot-edit-date">Work date</label><input class="input" id="dhoot-edit-date" name="date" type="date" required></div>
-   <div class="grid-2"><div class="dhoot-field"><label for="dhoot-edit-start">Start time</label><input class="input" id="dhoot-edit-start" name="start" type="time" onchange="dhootEditTimeChanged()" required></div><div class="dhoot-field"><label for="dhoot-edit-end">End time</label><input class="input" id="dhoot-edit-end" name="end" type="time" onchange="dhootEditTimeChanged()" required></div></div>
-   <div class="dhoot-field"><label for="dhoot-edit-breaks">Unpaid break (minutes)</label><input class="input" id="dhoot-edit-breaks" name="breaks" type="number" min="0" max="1439" step="1" required></div>
-   <div class="dhoot-field"><label for="dhoot-edit-hours">Paid hours (editable)</label><input class="input" id="dhoot-edit-hours" name="hours" type="number" min="0.01" max="24" step="0.01" inputmode="decimal" required></div>
-   <button class="dhoot-btn" style="width:100%;margin-bottom:10px" type="button" onclick="dhootRecalculateEditHours()">Recalculate from times</button>
-   <p id="dhoot-edit-overnight" class="dhoot-help" aria-live="polite"></p><p class="dhoot-help">Paid hours can be overridden without changing the start/end times. No overtime premium.</p>
+   <div class="grid-2"><div class="dhoot-field"><label for="dhoot-edit-start">Start time</label><input class="input" id="dhoot-edit-start" name="start" type="time" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div><div class="dhoot-field"><label for="dhoot-edit-end">End time</label><input class="input" id="dhoot-edit-end" name="end" type="time" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div></div>
+   <div class="dhoot-field"><label for="dhoot-edit-breaks">Unpaid break (minutes)</label><input class="input" id="dhoot-edit-breaks" name="breaks" type="number" min="0" max="1439" step="1" oninput="dhootEditTimeChanged()" onchange="dhootEditTimeChanged()" required></div>
+   <div class="dhoot-field"><label for="dhoot-edit-hours">Paid hours (automatically calculated)</label><input class="input" id="dhoot-edit-hours" name="hours" type="number" min="0.01" max="24" step="0.01" inputmode="decimal" readonly required></div>
+   <p id="dhoot-edit-overnight" class="dhoot-help" aria-live="polite"></p><p class="dhoot-help">Paid hours update automatically when you change start time, end time or unpaid break. Overnight shifts are supported. No overtime premium.</p>
    <p id="dhoot-edit-error" role="alert" style="color:var(--red);font-size:12px;line-height:1.5;margin:9px 0"></p>
    <div class="grid-2"><button class="dhoot-btn" type="button" onclick="dhootCloseEdit()">Cancel</button><button class="dhoot-btn primary" id="dhoot-edit-save" type="submit">Save changes</button></div>
   </form>
