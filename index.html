@@ -4,7 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>CashFlow</title>
+<title>CashFlow — Track income, expenses, work & clients</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.json">
+<meta property="og:title" content="CashFlow">
+<meta property="og:description" content="Track income, expenses, budgets, bills, client work and shared expenses in one workspace.">
+<meta property="og:type" content="website">
 <meta name="application-name" content="CashFlow">
 <meta name="theme-color" content="#141929"><meta name="description" content="CashFlow unifies work shifts, earnings, budgets, expenses, client payments, and financial insights in one workspace.">
 <style>
@@ -675,8 +680,7 @@ button:disabled{cursor:not-allowed;opacity:.57}
   <div class="modal-inner glass-strong" id="person-history-inner" style="max-height:80vh"></div>
 </div>
 
-<!-- Lucide remains pinned but needs an independently verified SRI digest before production deployment. -->
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.js" integrity="sha384-cztVf4nptt4arwI8Ixfn8naubPgxH22BSvA0CuqFUCulIT+dgnb18vSqiZbbPDL1" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" integrity="sha512-dfX5uYVXzyU8+KHqj8bjo7UkOdg18PaOtpa48djpNbZHwExddghZ+ZmzWT06R5v6NSk3ZUfsH6FNEDepLx9hPQ==" crossorigin="anonymous"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
@@ -3414,6 +3418,11 @@ function renderTools() {
     <p class="body-sm" style="margin-bottom:12px">Export a JSON snapshot of currently loaded records, including client work. The file contains sensitive financial data — store it securely. This is a backup download, not an automatic cloud restore.</p>
     <button class="btn-primary" onclick="cf21DownloadBackup()">${icon('download')} Download JSON backup</button>
   </div>
+  <div class="card" style="padding:18px;margin-bottom:16px;border-color:var(--red)">
+    <h3 class="heading-md" style="margin-bottom:8px">Delete account</h3>
+    <p class="body-sm" style="margin-bottom:12px">Permanently delete your account and all your CashFlow records. Export a backup first — this cannot be undone. See our <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+    <button class="btn-primary" style="background:var(--red)" onclick="cfDeleteAccount()">Delete my account</button>
+  </div>
   <div class="card" style="padding:24px;text-align:center">
     <div style="width:48px;height:48px;border-radius:16px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:var(--blue-soft)">${icon("upload",'style="width:20px;height:20px;color:var(--blue)"')}</div>
     <p style="font-size:.875rem;font-weight:700;margin-bottom:4px">Import CSV</p>
@@ -4972,5 +4981,31 @@ async function cfSavingsSave(event){
 </script>
 <div id="cf-save-modal" class="cf-save-modal" role="dialog" aria-label="Savings goal" aria-modal="true" onclick="if(event.target===this)cfSavingsClose()"><div class="cf-save-dialog" id="cf-save-dialog"></div></div>
 
+<script>
+/* Launch hardening: self-service account deletion + hide DB setup SQL from users.
+   Deletion calls the delete_my_account() RPC — run supabase/delete_account.sql
+   once in the Supabase SQL Editor to install it. */
+async function cfDeleteAccount(){
+  const typed = prompt('This permanently deletes your account and ALL your records. Type DELETE to confirm.');
+  if (typed !== 'DELETE') return;
+  try {
+    const { error } = await sb.rpc('delete_my_account');
+    if (error) throw error;
+    await sb.auth.signOut();
+    alert('Your account and data have been deleted.');
+    location.reload();
+  } catch (e) {
+    alert('Could not delete account: ' + (e.message || e) + '\nIf this persists, email support from your account email and we will delete it for you.');
+  }
+}
+(function hideSetupSQL(){
+  const kill = () => document.querySelectorAll('button').forEach(b => {
+    const oc = b.getAttribute('onclick') || '';
+    if (/Copy.*SQL|ShowSQL|CopySQL/i.test(oc) || /setup SQL/i.test(b.textContent)) b.style.display = 'none';
+  });
+  kill();
+  new MutationObserver(kill).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
