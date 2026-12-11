@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /landing.html
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /
