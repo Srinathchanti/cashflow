@@ -10,6 +10,14 @@
 <meta property="og:title" content="CashFlow">
 <meta property="og:description" content="Track income, expenses, budgets, bills, client work and shared expenses in one workspace.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="/favicon.svg">
+<!-- TODO(custom domain): add <link rel="canonical" href="https://YOUR-DOMAIN/app"> and absolute og:image URL once a custom domain is connected. -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://cdn.sheetjs.com" crossorigin>
+<link rel="preconnect" href="https://ylxzgruodlqvpnlauiue.supabase.co" crossorigin>
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
 <meta name="application-name" content="CashFlow">
 <meta name="theme-color" content="#141929"><meta name="description" content="CashFlow unifies work shifts, earnings, budgets, expenses, client payments, and financial insights in one workspace.">
 <style>
@@ -681,10 +689,6 @@ button:disabled{cursor:not-allowed;opacity:.57}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.js" integrity="sha384-cztVf4nptt4arwI8Ixfn8naubPgxH22BSvA0CuqFUCulIT+dgnb18vSqiZbbPDL1" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" integrity="sha512-dfX5uYVXzyU8+KHqj8bjo7UkOdg18PaOtpa48djpNbZHwExddghZ+ZmzWT06R5v6NSk3ZUfsH6FNEDepLx9hPQ==" crossorigin="anonymous"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.98.0/dist/umd/supabase.js" integrity="sha384-NRo2jhGGHu91p1IOcVC3UWI5Vnd+xGXfD/8N7Hr9+aGTK0d/Pl0i+kUZsB/zIlrK" crossorigin="anonymous"></script>
 
 <script>
@@ -3484,6 +3488,30 @@ function downloadBlob(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 }
+
+/* Lazy-load heavy export/import libraries on first use (keeps first paint
+   light). SRI hashes are the same digests previously on the static tags. */
+const CF_LIBS={
+  papa:{src:"https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js",integrity:"sha512-dfX5uYVXzyU8+KHqj8bjo7UkOdg18PaOtpa48djpNbZHwExddghZ+ZmzWT06R5v6NSk3ZUfsH6FNEDepLx9hPQ==",ready:()=>window.Papa},
+  xlsx:{src:"https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",integrity:"sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT",ready:()=>window.XLSX},
+  jspdf:{src:"https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",integrity:"sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk",ready:()=>window.jspdf},
+  autotable:{src:"https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js",integrity:"sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3",ready:()=>window.jspdf}
+};
+const _cfLibPromises={};
+function cfLoadLib(name){
+  const lib=CF_LIBS[name];
+  if(lib.ready())return Promise.resolve();
+  if(!_cfLibPromises[name]){
+    _cfLibPromises[name]=new Promise((resolve,reject)=>{
+      const el=document.createElement("script");
+      el.src=lib.src; el.integrity=lib.integrity; el.crossOrigin="anonymous";
+      el.onload=()=>resolve(); el.onerror=()=>{delete _cfLibPromises[name];reject(new Error("Could not load "+name+" library. Check your connection and try again."));};
+      document.head.appendChild(el);
+    });
+  }
+  return _cfLibPromises[name];
+}
+
 function exportCSVFile() {
   if (!validateExportRange()) return;
   const txs = getFilteredTxs();
@@ -3494,8 +3522,9 @@ function exportCSVFile() {
   const csv = meta.map(r=>r.join(",")).concat([h, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(","))).join("\n");
   downloadBlob(new Blob([csv], {type:"text/csv"}), `dhoot-${state.exportType}-${range.start||"all"}.csv`);
 }
-function exportExcel() {
+async function exportExcel() {
   if (!validateExportRange()) return;
+  try{await cfLoadLib('xlsx');}catch(e){alert(e.message);return;}
   const txs = getFilteredTxs();
   const range = getExportRange();
   const wb = XLSX.utils.book_new();
@@ -3512,6 +3541,7 @@ function exportExcel() {
 }
 async function exportPDF() {
   if (!validateExportRange()) return;
+  try{await cfLoadLib('jspdf');await cfLoadLib('autotable');}catch(e){alert(e.message);return;}
   const txs = getFilteredTxs();
   const range = getExportRange();
   const { jsPDF } = window.jspdf;
@@ -3559,8 +3589,9 @@ async function exportPDF() {
   doc.autoTable({ startY:y, head:[["Date","Type","Category","Amount","Description"]], body: txs.map(t => [new Date(t.date).toLocaleDateString(), t.type, getCat(t.category,t.type).label, fmt(parseFloat(t.amount), t.currency), t.description||""]), styles:{fontSize:8}, headStyles:{fillColor:[99,107,255]} });
   doc.save(`dhoot-${state.exportType}-${range.start||"all"}.pdf`);
 }
-function handleImport(e) {
+async function handleImport(e) {
   const file = e.target.files[0]; if (!file) return;
+  try{await cfLoadLib('papa');}catch(err){alert(err.message);e.target.value='';return;}
   Papa.parse(file, { header:true, skipEmptyLines:true, complete: async (r) => {
     const rows = [];
     let skipped = 0;
@@ -5005,6 +5036,68 @@ async function cfDeleteAccount(){
   });
   kill();
   new MutationObserver(kill).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+
+<script>
+/* First-run onboarding: shown once to a signed-in user with zero
+   transactions. Sample rows are prefixed [Sample] so they are easy to
+   spot and delete. Fully defensive: any failure just hides the banner. */
+(function cfOnboarding(){
+  let shown=false;
+  function flagKey(uid){return 'cf_onboarded_'+uid;}
+  async function maybeShow(){
+    try{
+      if(shown||document.getElementById('cf-welcome'))return;
+      const auth=document.getElementById('auth-screen');
+      if(!auth||auth.style.display!=='none')return;
+      if(typeof TXS==='undefined'||!Array.isArray(TXS)||TXS.length>0)return;
+      const main=document.getElementById('main-content');
+      if(!main||!main.innerHTML||main.querySelector('.skeleton'))return;
+      const uid=await getUserId();
+      if(!uid||localStorage.getItem(flagKey(uid)))return;
+      shown=true;
+      const card=document.createElement('div');
+      card.id='cf-welcome';card.className='card';
+      card.style.cssText='padding:20px;margin-bottom:16px;border:1px solid var(--border-focus, #636bff)';
+      card.innerHTML='<h3 class="heading-md" style="margin-bottom:8px">Welcome to CashFlow</h3>'
+        +'<p class="body-sm" style="margin-bottom:14px">Start with a few sample records to see budgets, goals and insights in action — or start empty and add your own. Sample rows are marked [Sample] and you can delete them anytime.</p>'
+        +'<div style="display:flex;flex-wrap:wrap;gap:8px">'
+        +'<button class="btn-primary" style="width:auto;padding:10px 16px" onclick="cfAddSampleData(this)">Add sample data</button>'
+        +'<button class="pill" style="border:1px solid var(--border);padding:10px 16px" onclick="cfDismissOnboarding()">Start empty</button></div>';
+      main.insertAdjacentElement('afterbegin',card);
+    }catch(e){/* never break the app for onboarding */}
+  }
+  window.cfDismissOnboarding=async function(){
+    try{const uid=await getUserId();if(uid)localStorage.setItem(flagKey(uid),'1');}catch(e){}
+    const el=document.getElementById('cf-welcome');if(el)el.remove();
+  };
+  window.cfAddSampleData=async function(btn){
+    try{
+      if(btn){btn.disabled=true;btn.textContent='Adding…';}
+      const uid=await getUserId();if(!uid)throw new Error('Please sign in again.');
+      const now=new Date(),y=now.getFullYear(),mo=String(now.getMonth()+1).padStart(2,'0');
+      const day=d=>new Date(y,now.getMonth(),Math.min(d,now.getDate())).toISOString();
+      const txs=[
+        {type:'income',amount:3500,currency:'USD',category:'salary',description:'[Sample] Monthly salary',notes:'',date:day(1),is_recurring:false,recurring_id:null,person_id:null,payment_method:null,user_id:uid},
+        {type:'expense',amount:86.40,currency:'USD',category:'food',description:'[Sample] Groceries',notes:'',date:day(3),is_recurring:false,recurring_id:null,person_id:null,payment_method:null,user_id:uid},
+        {type:'expense',amount:42,currency:'USD',category:'transport',description:'[Sample] Fuel / transit',notes:'',date:day(5),is_recurring:false,recurring_id:null,person_id:null,payment_method:null,user_id:uid},
+        {type:'expense',amount:15.99,currency:'USD',category:'subscription',description:'[Sample] Streaming subscription',notes:'',date:day(7),is_recurring:false,recurring_id:null,person_id:null,payment_method:null,user_id:uid}
+      ];
+      const r1=await sb.from('transactions').insert(txs);
+      if(r1.error)throw r1.error;
+      try{await sb.from('budgets').insert({category:'food',amount:400,month:y+'-'+mo,user_id:uid});}catch(e){}
+      try{await sb.from('goals').insert({name:'[Sample] Emergency fund',target_amount:1000,current_amount:100,deadline:null,color:'#00c896',user_id:uid});}catch(e){}
+      try{localStorage.setItem(flagKey(uid),'1');}catch(e){}
+      if(typeof bootApp==='function'){await bootApp();}else{location.reload();}
+    }catch(e){
+      alert('Could not add sample data: '+(e.message||e));
+      if(btn){btn.disabled=false;btn.textContent='Add sample data';}
+    }
+  };
+  const main=document.getElementById('main-content');
+  if(main)new MutationObserver(()=>{maybeShow();}).observe(main,{childList:true});
+  setTimeout(maybeShow,1500);
 })();
 </script>
 </body>

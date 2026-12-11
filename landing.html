@@ -7,6 +7,16 @@
 <meta name="description" content="CashFlow — track income, expenses, budgets, bills, client work and shared expenses in one workspace.">
 <title>CashFlow — Your money, work and clients in one place</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="CashFlow">
+<meta property="og:description" content="Track income, expenses, budgets, bills, client work and shared expenses in one workspace.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/favicon.svg">
+<!-- TODO(custom domain): add <link rel="canonical" href="https://YOUR-DOMAIN/"> and absolute og:image URL once a custom domain is connected. -->
+<script>
+/* Supabase auth emails (confirm / recovery) land on the Site URL root with
+   tokens in the hash. Forward those to the app, preserving hash + query. */
+(function(){var h=location.hash||"";if(/access_token=|type=(recovery|signup|magiclink|invite)/.test(h)){location.replace("/app"+location.search+h);}})();
+</script>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, sans-serif; margin: 0; color: #141929; background: #f4f6fb; }
@@ -28,12 +38,12 @@
 <div class="wrap">
   <header>
     <div class="brand">CashFlow</div>
-    <a class="btn" href="/">Sign in</a>
+    <a class="btn" href="/app">Sign in</a>
   </header>
   <section class="hero">
     <h1>Your money, work and clients — in one place.</h1>
-    <p>Track income and expenses, budgets and bills, client earnings and work hours, and shared expenses with friends. Synced securely to your account, exportable anytime.</p>
-    <a class="btn" href="/">Create free account</a>
+    <p>Made for individuals &amp; freelancers: track income and expenses, budgets and bills, client earnings and work hours, and shared expenses with friends. Synced securely to your account, exportable anytime.</p>
+    <a class="btn" href="/app">Create free account</a>
   </section>
   <section class="grid">
     <div class="card"><h3>Income &amp; expenses</h3><p>Log transactions in seconds, see where money goes, and spot trends month to month.</p></div>

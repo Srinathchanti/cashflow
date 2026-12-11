@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.DS_Store
+*.log
+.vercel/
+CashFlow_Production_Verified.html
+CashFlow_Work_Security_Fixed.html
