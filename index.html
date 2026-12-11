@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>CashFlow</title>
 <meta name="application-name" content="CashFlow">
 <meta name="theme-color" content="#141929"><meta name="description" content="CashFlow unifies work shifts, earnings, budgets, expenses, client payments, and financial insights in one workspace.">
@@ -3899,6 +3900,7 @@ function renderAuthScreen() {
         <div style="text-align:right;margin-bottom:10px;min-height:14px">${authMode==="signin"?`<button type="button" style="${linkBtnStyle}" onclick="setAuthMode('forgot')">Forgot password?</button>`:""}</div>
         ${msgs}
         <button type="submit" class="btn-primary" id="auth-submit" style="width:100%">${authMode==="signin"?"Sign In":"Create Account"}</button>
+        ${authMode==="signup"?'<p style="font-size:.75rem;color:var(--text-3);text-align:center;margin-top:10px">Use at least 10 characters. By creating an account you agree to our <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>':'<p style="font-size:.75rem;color:var(--text-3);text-align:center;margin-top:10px"><a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></p>'}
       </form>`;
   }
   card.innerHTML = brand + body;
@@ -3918,6 +3920,7 @@ async function submitAuth() {
   const password = document.getElementById("auth-password").value;
   hideAuthMsgs();
   if (!email || !password) { showAuthError("Enter both email and password."); return; }
+  if (authMode === "signup" && password.length < 10) { showAuthError("Password must be at least 10 characters."); return; }
   const btn = document.getElementById("auth-submit");
   const orig = btn.textContent; btn.disabled = true; btn.innerHTML = '<div class="spinner"></div>';
   try {
@@ -3954,7 +3957,7 @@ async function submitReset() {
   const pw = document.getElementById("auth-password").value;
   const pw2 = document.getElementById("auth-password2").value;
   hideAuthMsgs();
-  if (!pw || pw.length < 6) { showAuthError("Password must be at least 6 characters."); return; }
+  if (!pw || pw.length < 10) { showAuthError("Password must be at least 10 characters."); return; }
   if (pw !== pw2) { showAuthError("Passwords don't match."); return; }
   const btn = document.getElementById("auth-submit");
   const orig = btn.textContent; btn.disabled = true; btn.innerHTML = '<div class="spinner"></div>';
