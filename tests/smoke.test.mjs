@@ -12,8 +12,8 @@ function check(name, ok) {
   if (!ok) failures++;
 }
 
-const index = read("index.html");
-const landing = read("landing.html");
+const index = read("app.html");
+const landing = read("index.html");
 
 // Auth / account safety markers
 check("password minimum is 10 (signup + reset)", (index.match(/length < 10/g) || []).length >= 2);
@@ -46,14 +46,14 @@ check("support email is real (no placeholder)", !read("privacy.html").includes("
 // Config files parse and route correctly
 const vercel = JSON.parse(read("vercel.json"));
 const rewrites = Object.fromEntries((vercel.rewrites || []).map((r) => [r.source, r.destination]));
-check("vercel rewrite / -> landing", rewrites["/"] === "/landing.html");
-check("vercel rewrite /app -> index", rewrites["/app"] === "/index.html");
+check("root index.html is landing", landing.includes("Create free account"));
+check("vercel rewrite /app -> app.html", rewrites["/app"] === "/app.html");
 const csp = JSON.stringify(vercel.headers || []);
 check("CSP header present", csp.includes("Content-Security-Policy"));
 check("HSTS header present", csp.includes("Strict-Transport-Security"));
 const manifest = JSON.parse(read("manifest.json"));
 check("manifest start_url is /app", manifest.start_url === "/app");
-for (const f of ["privacy.html", "terms.html", "landing.html", "favicon.svg", "robots.txt", "SECURITY.md", "supabase/delete_account.sql"]) {
+for (const f of ["privacy.html", "terms.html", "app.html", "favicon.svg", "robots.txt", "SECURITY.md", "supabase/delete_account.sql"]) {
   check(`exists: ${f}`, existsSync(join(root, f)));
 }
 

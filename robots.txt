@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
-Allow: /landing.html
 Allow: /privacy.html
 Allow: /terms.html
 Disallow: /app
+Disallow: /app.html
